@@ -1,0 +1,282 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Grid,
+  Paper,
+  Typography,
+  Box,
+  Card,
+  CardContent,
+  CardActions,
+  Button,
+  Chip,
+  LinearProgress,
+  Alert,
+} from '@mui/material';
+import {
+  Add as AddIcon,
+  CheckCircle as CheckCircleIcon,
+  Schedule as ScheduleIcon,
+  Medication as MedicationIcon,
+} from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
+import { useAppDispatch, useAppSelector } from '../../store/hooks';
+import { fetchMedications } from '../../store/slices/medicationSlice';
+import { fetchSchedules } from '../../store/slices/scheduleSlice';
+import { fetchRecords } from '../../store/slices/recordSlice';
+import { format, startOfWeek, endOfWeek, isToday } from 'date-fns';
+import { ja } from 'date-fns/locale';
+
+const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
+  const dispatch = useAppDispatch();
+  const { user } = useAppSelector((state) => state.auth);
+  const { medications, loading: medicationsLoading } = useAppSelector((state) => state.medication);
+  const { schedules, loading: schedulesLoading } = useAppSelector((state) => state.schedule);
+  const { records, loading: recordsLoading } = useAppSelector((state) => state.record);
+
+  const [todayRecords, setTodayRecords] = useState<any[]>([]);
+  const [completionRate, setCompletionRate] = useState(0);
+
+  useEffect(() => {
+    if (user) {
+      dispatch(fetchMedications(user.uid));
+      dispatch(fetchSchedules(user.uid));
+      
+      const startDate = format(startOfWeek(new Date()), 'yyyy-MM-dd');
+      const endDate = format(endOfWeek(new Date()), 'yyyy-MM-dd');
+      dispatch(fetchRecords({ userId: user.uid, startDate, endDate }));
+    }
+  }, [dispatch, user]);
+
+  useEffect(() => {
+    if (records.length > 0) {
+      const today = format(new Date(), 'yyyy-MM-dd');
+      const todaySchedules = schedules.filter(schedule => 
+        schedule.isActive && 
+        schedule.days.includes('daily') || 
+        schedule.days.includes(format(new Date(), 'EEEE', { locale: ja }).toLowerCase())
+      );
+
+      const todayRecordsData = todaySchedules.map(schedule => {
+        const record = records.find(r => 
+          r.scheduleId === schedule.id && 
+          r.date === today
+        );
+        
+        return {
+          id: record?.id || `temp-${schedule.id}`,
+          scheduleId: schedule.id,
+          medicationName: schedule.medicationName,
+          dosage: schedule.dosage,
+          unit: schedule.unit,
+          time: schedule.time,
+          status: record?.status || 'missed',
+          recordId: record?.id,
+        };
+      });
+
+      setTodayRecords(todayRecordsData);
+
+      // 達成率の計算
+      const completedRecords = todayRecordsData.filter(record => record.status === 'taken').length;
+      const totalRecords = todayRecordsData.length;
+      const rate = totalRecords > 0 ? Math.round((completedRecords / totalRecords) * 100) : 0;
+      setCompletionRate(rate);
+    }
+  }, [records, schedules]);
+
+  const handleMarkAsTaken = (record: any) => {
+    if (record.recordId) {
+      // 既存の記録を更新
+      // ここでmarkAsTakenアクションを呼び出す
+    } else {
+      // 新しい記録を作成
+      // ここでaddRecordアクションを呼び出す
+    }
+  };
+
+  const handleMarkAsSkipped = (record: any) => {
+    if (record.recordId) {
+      // 既存の記録を更新
+      // ここでmarkAsSkippedアクションを呼び出す
+    }
+  };
+
+  if (medicationsLoading || schedulesLoading || recordsLoading) {
+    return (
+      <Box sx={{ width: '100%' }}>
+        <LinearProgress />
+      </Box>
+    );
+  }
+
+  return (
+    <Box>
+      <Typography variant="h4" gutterBottom>
+        今日の服薬状況
+      </Typography>
+
+      {/* 達成率カード */}
+      <Grid container spacing={3} sx={{ mb: 3 }}>
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2, textAlign: 'center' }}>
+            <Typography variant="h6" color="primary" gutterBottom>
+              今日の達成率
+            </Typography>
+            <Typography variant="h3" color="primary">
+              {completionRate}%
+            </Typography>
+            <LinearProgress 
+              variant="determinate" 
+              value={completionRate} 
+              sx={{ mt: 2, height: 8, borderRadius: 4 }}
+            />
+          </Paper>
+        </Grid>
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2, textAlign: 'center' }}>
+            <Typography variant="h6" color="primary" gutterBottom>
+              登録済み薬
+            </Typography>
+            <Typography variant="h3" color="primary">
+              {medications.length}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              種類
+            </Typography>
+          </Paper>
+        </Grid>
+        <Grid item xs={12} md={4}>
+          <Paper sx={{ p: 2, textAlign: 'center' }}>
+            <Typography variant="h6" color="primary" gutterBottom>
+              アクティブなスケジュール
+            </Typography>
+            <Typography variant="h3" color="primary">
+              {schedules.filter(s => s.isActive).length}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              件
+            </Typography>
+          </Paper>
+        </Grid>
+      </Grid>
+
+      {/* 今日の服薬リスト */}
+      <Paper sx={{ p: 3, mb: 3 }}>
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+          <Typography variant="h5">
+            今日の服薬予定
+          </Typography>
+          <Button
+            variant="contained"
+            startIcon={<AddIcon />}
+            onClick={() => navigate('/schedules/new')}
+          >
+            スケジュール追加
+          </Button>
+        </Box>
+
+        {todayRecords.length === 0 ? (
+          <Alert severity="info">
+            今日の服薬予定はありません。新しいスケジュールを追加してください。
+          </Alert>
+        ) : (
+          <Grid container spacing={2}>
+            {todayRecords.map((record) => (
+              <Grid item xs={12} key={record.id}>
+                <Card>
+                  <CardContent>
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Box>
+                        <Typography variant="h6" gutterBottom>
+                          {record.medicationName}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary">
+                          {record.dosage} {record.unit} - {record.time}
+                        </Typography>
+                      </Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <Chip
+                          icon={record.status === 'taken' ? <CheckCircleIcon /> : <ScheduleIcon />}
+                          label={
+                            record.status === 'taken' ? '服薬済み' :
+                            record.status === 'skipped' ? 'スキップ' : '未服薬'
+                          }
+                          color={
+                            record.status === 'taken' ? 'success' :
+                            record.status === 'skipped' ? 'warning' : 'default'
+                          }
+                          variant="outlined"
+                        />
+                      </Box>
+                    </Box>
+                  </CardContent>
+                  {record.status === 'missed' && (
+                    <CardActions>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="success"
+                        onClick={() => handleMarkAsTaken(record)}
+                      >
+                        服薬済みにする
+                      </Button>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        color="warning"
+                        onClick={() => handleMarkAsSkipped(record)}
+                      >
+                        スキップする
+                      </Button>
+                    </CardActions>
+                  )}
+                </Card>
+              </Grid>
+            ))}
+          </Grid>
+        )}
+      </Paper>
+
+      {/* クイックアクション */}
+      <Grid container spacing={3}>
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 3 }}>
+            <Typography variant="h6" gutterBottom>
+              薬の管理
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              新しい薬を登録したり、既存の薬の情報を編集できます。
+            </Typography>
+            <Button
+              variant="contained"
+              startIcon={<MedicationIcon />}
+              onClick={() => navigate('/medications')}
+            >
+              薬の管理へ
+            </Button>
+          </Paper>
+        </Grid>
+        <Grid item xs={12} md={6}>
+          <Paper sx={{ p: 3 }}>
+            <Typography variant="h6" gutterBottom>
+              服薬履歴
+            </Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              過去の服薬状況をカレンダーで確認できます。
+            </Typography>
+            <Button
+              variant="contained"
+              startIcon={<ScheduleIcon />}
+              onClick={() => navigate('/records')}
+            >
+              履歴を確認
+            </Button>
+          </Paper>
+        </Grid>
+      </Grid>
+    </Box>
+  );
+};
+
+export default Dashboard;
