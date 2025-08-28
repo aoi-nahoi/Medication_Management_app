@@ -122,27 +122,32 @@ const ScheduleForm: React.FC = () => {
     try {
       console.log('Submitting schedule form:', formData);
       
+      let result;
       if (isEditing && id) {
-        const result = await dispatch(updateSchedule({
+        result = await dispatch(updateSchedule({
           id,
           userId: user.uid,
           ...formData,
         } as Schedule)).unwrap();
-        console.log('Schedule updated:', result);
+        console.log('Schedule updated successfully:', result);
       } else {
-        const result = await dispatch(addSchedule({
+        result = await dispatch(addSchedule({
           userId: user.uid,
           ...formData,
         } as Omit<Schedule, 'id' | 'createdAt' | 'updatedAt'>)).unwrap();
-        console.log('Schedule added:', result);
+        console.log('Schedule added successfully:', result);
       }
       
-      console.log('Navigation to schedules page');
+      // 成功時の処理
+      console.log('Operation successful, navigating to schedules page');
+      setIsSubmitting(false);
+      
+      // 即座にページ遷移
       navigate('/schedules');
+      
     } catch (error: any) {
       console.error('スケジュールの保存に失敗しました:', error);
       setSubmitError(error.message || 'スケジュールの保存に失敗しました。Firebaseの設定を確認してください。');
-    } finally {
       setIsSubmitting(false);
     }
   };

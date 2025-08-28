@@ -99,13 +99,20 @@ export const deleteRecord = createAsyncThunk(
 export const markAsTaken = createAsyncThunk(
   'record/markAsTaken',
   async ({ recordId, actualTime }: { recordId: string; actualTime: string }) => {
-    const now = new Date().toISOString();
-    await updateDoc(doc(db, 'records', recordId), {
-      status: 'taken',
-      actualTime,
-      updatedAt: now,
-    });
-    return { recordId, status: 'taken' as const, actualTime, updatedAt: now };
+    try {
+      console.log('Marking record as taken:', recordId);
+      const now = new Date().toISOString();
+      await updateDoc(doc(db, 'records', recordId), {
+        status: 'taken',
+        actualTime,
+        updatedAt: now,
+      });
+      console.log('Record marked as taken successfully');
+      return { recordId, status: 'taken' as const, actualTime, updatedAt: now };
+    } catch (error) {
+      console.error('Error marking record as taken:', error);
+      throw error;
+    }
   }
 );
 

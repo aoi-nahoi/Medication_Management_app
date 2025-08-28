@@ -22,7 +22,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '../../store/hooks';
 import { fetchMedications } from '../../store/slices/medicationSlice';
 import { fetchSchedules } from '../../store/slices/scheduleSlice';
-import { fetchRecords } from '../../store/slices/recordSlice';
+import { fetchRecords, addRecord, markAsTaken } from '../../store/slices/recordSlice';
 import { format, startOfWeek, endOfWeek, isToday } from 'date-fns';
 import { ja } from 'date-fns/locale';
 import FirebaseTest from '../debug/FirebaseTest';
@@ -113,22 +113,59 @@ const Dashboard: React.FC = () => {
     setCompletionRate(todayData.completionRate);
   }, [todayData]);
 
-  const handleMarkAsTaken = useCallback((record: any) => {
-    if (record.recordId) {
-      // 既存の記録を更新
-      // ここでmarkAsTakenアクションを呼び出す
-    } else {
-      // 新しい記録を作成
-      // ここでaddRecordアクションを呼び出す
+  const handleMarkAsTaken = useCallback(async (record: any) => {
+    if (!user) return;
+    
+    try {
+      console.log('Marking record as taken:', record);
+      
+      if (record.recordId) {
+        // 既存の記録を更新
+        console.log('Updating existing record:', record.recordId);
+        await dispatch(markAsTaken({
+          recordId: record.recordId,
+          actualTime: new Date().toISOString()
+        })).unwrap();
+        console.log('Existing record updated successfully');
+      } else {
+        // 新しい記録を作成
+        const newRecord = {
+          userId: user.uid,
+          scheduleId: record.scheduleId,
+          medicationName: record.medicationName,
+          dosage: record.dosage,
+          unit: record.unit,
+          scheduledTime: record.time,
+          actualTime: new Date().toISOString(),
+          date: today,
+          status: 'taken' as const,
+        };
+        
+        console.log('Creating new record:', newRecord);
+        await dispatch(addRecord(newRecord)).unwrap();
+        console.log('New record created successfully');
+      }
+      
+      // 記録を再取得して最新状態を反映
+      console.log('Refreshing records...');
+      const startDate = format(startOfWeek(new Date()), 'yyyy-MM-dd');
+      const endDate = format(endOfWeek(new Date()), 'yyyy-MM-dd');
+      await dispatch(fetchRecords({ userId: user.uid, startDate, endDate })).unwrap();
+      console.log('Records refreshed successfully');
+      
+      // 少し待ってから再度データを確認
+      setTimeout(() => {
+        console.log('Final check - refreshing records again');
+        dispatch(fetchRecords({ userId: user.uid, startDate, endDate }));
+      }, 500);
+      
+    } catch (error: any) {
+      console.error('服薬記録の更新に失敗しました:', error);
+      alert(`服薬記録の更新に失敗しました: ${error.message}`);
     }
-  }, []);
+  }, [user, today, dispatch]);
 
-  const handleMarkAsSkipped = useCallback((record: any) => {
-    if (record.recordId) {
-      // 既存の記録を更新
-      // ここでmarkAsSkippedアクションを呼び出す
-    }
-  }, []);
+  // スキップ機能は削除
 
   if (medicationsLoading || schedulesLoading || recordsLoading) {
     return (
@@ -239,26 +276,18 @@ const Dashboard: React.FC = () => {
                       </Box>
                     </Box>
                   </CardContent>
-                  {record.status === 'missed' && (
-                    <CardActions>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        color="success"
-                        onClick={() => handleMarkAsTaken(record)}
-                      >
-                        服薬済みにする
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="warning"
-                        onClick={() => handleMarkAsSkipped(record)}
-                      >
-                        スキップする
-                      </Button>
-                    </CardActions>
-                  )}
+                                     {record.status === 'missed' && (
+                     <CardActions>
+                       <Button
+                         size="small"
+                         variant="contained"
+                         color="success"
+                         onClick={() => handleMarkAsTaken(record)}
+                       >
+                         服薬済みにする
+                       </Button>
+                     </CardActions>
+                   )}
                 </Card>
               </Grid>
             ))}

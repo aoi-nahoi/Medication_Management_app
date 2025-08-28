@@ -96,27 +96,32 @@ const MedicationForm: React.FC = () => {
     try {
       console.log('Submitting medication form:', formData);
       
+      let result;
       if (isEditing && id) {
-        const result = await dispatch(updateMedication({
+        result = await dispatch(updateMedication({
           id,
           userId: user.uid,
           ...formData,
         } as Medication)).unwrap();
-        console.log('Medication updated:', result);
+        console.log('Medication updated successfully:', result);
       } else {
-        const result = await dispatch(addMedication({
+        result = await dispatch(addMedication({
           userId: user.uid,
           ...formData,
         } as Omit<Medication, 'id' | 'createdAt' | 'updatedAt'>)).unwrap();
-        console.log('Medication added:', result);
+        console.log('Medication added successfully:', result);
       }
       
-      console.log('Navigation to medications page');
+      // 成功時の処理
+      console.log('Operation successful, navigating to medications page');
+      setIsSubmitting(false);
+      
+      // 即座にページ遷移
       navigate('/medications');
+      
     } catch (error: any) {
       console.error('薬の保存に失敗しました:', error);
       setSubmitError(error.message || '薬の保存に失敗しました。Firebaseの設定を確認してください。');
-    } finally {
       setIsSubmitting(false);
     }
   };
