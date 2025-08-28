@@ -47,6 +47,8 @@ const ScheduleForm: React.FC = () => {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isEditing = Boolean(id);
 
@@ -114,22 +116,34 @@ const ScheduleForm: React.FC = () => {
     
     if (!validateForm() || !user) return;
 
+    setIsSubmitting(true);
+    setSubmitError(null);
+
     try {
+      console.log('Submitting schedule form:', formData);
+      
       if (isEditing && id) {
-        await dispatch(updateSchedule({
+        const result = await dispatch(updateSchedule({
           id,
           userId: user.uid,
           ...formData,
         } as Schedule)).unwrap();
+        console.log('Schedule updated:', result);
       } else {
-        await dispatch(addSchedule({
+        const result = await dispatch(addSchedule({
           userId: user.uid,
           ...formData,
         } as Omit<Schedule, 'id' | 'createdAt' | 'updatedAt'>)).unwrap();
+        console.log('Schedule added:', result);
       }
+      
+      console.log('Navigation to schedules page');
       navigate('/schedules');
-    } catch (error) {
+    } catch (error: any) {
       console.error('スケジュールの保存に失敗しました:', error);
+      setSubmitError(error.message || 'スケジュールの保存に失敗しました。Firebaseの設定を確認してください。');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -186,13 +200,19 @@ const ScheduleForm: React.FC = () => {
         >
           戻る
         </Button>
-        <Typography variant="h4" gutterBottom>
-          {isEditing ? '服薬スケジュールを編集' : '新しい服薬スケジュールを作成'}
-        </Typography>
-      </Box>
+                  <Typography variant="h4" gutterBottom>
+            {isEditing ? '服薬スケジュールを編集' : '新しい服薬スケジュールを作成'}
+          </Typography>
+        </Box>
 
-      <Paper sx={{ p: 3 }}>
-        <Box component="form" onSubmit={handleSubmit}>
+        {submitError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {submitError}
+          </Alert>
+        )}
+
+        <Paper sx={{ p: 3 }}>
+          <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             <Grid item xs={12}>
               <FormControl fullWidth error={!!errors.medicationId}>
@@ -326,9 +346,9 @@ const ScheduleForm: React.FC = () => {
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={schedulesLoading}
+                  disabled={schedulesLoading || isSubmitting}
                 >
-                  {schedulesLoading ? <CircularProgress size={24} /> : (isEditing ? '更新' : '作成')}
+                  {isSubmitting ? <CircularProgress size={24} /> : (isEditing ? '更新' : '作成')}
                 </Button>
               </Box>
             </Grid>

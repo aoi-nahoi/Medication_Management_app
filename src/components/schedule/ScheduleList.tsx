@@ -63,11 +63,19 @@ const ScheduleList: React.FC = () => {
   const confirmDelete = async () => {
     if (scheduleToDelete?.id) {
       try {
+        console.log('Deleting schedule:', scheduleToDelete.id);
         await dispatch(deleteSchedule(scheduleToDelete.id)).unwrap();
+        console.log('Schedule deleted successfully');
         setDeleteDialogOpen(false);
         setScheduleToDelete(null);
-      } catch (error) {
+        
+        // 削除後にデータを再取得
+        if (user) {
+          dispatch(fetchSchedules(user.uid));
+        }
+      } catch (error: any) {
         console.error('スケジュールの削除に失敗しました:', error);
+        alert(`削除に失敗しました: ${error.message || 'Firebaseの設定を確認してください。'}`);
       }
     }
   };
@@ -78,8 +86,9 @@ const ScheduleList: React.FC = () => {
         scheduleId: schedule.id!,
         isActive: !schedule.isActive,
       })).unwrap();
-    } catch (error) {
+    } catch (error: any) {
       console.error('スケジュールの有効/無効切り替えに失敗しました:', error);
+      alert(`切り替えに失敗しました: ${error.message || 'Firebaseの設定を確認してください。'}`);
     }
   };
 

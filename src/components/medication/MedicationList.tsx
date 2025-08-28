@@ -61,11 +61,19 @@ const MedicationList: React.FC = () => {
   const confirmDelete = async () => {
     if (medicationToDelete?.id) {
       try {
+        console.log('Deleting medication:', medicationToDelete.id);
         await dispatch(deleteMedication(medicationToDelete.id)).unwrap();
+        console.log('Medication deleted successfully');
         setDeleteDialogOpen(false);
         setMedicationToDelete(null);
-      } catch (error) {
+        
+        // 削除後にデータを再取得
+        if (user) {
+          dispatch(fetchMedications(user.uid));
+        }
+      } catch (error: any) {
         console.error('薬の削除に失敗しました:', error);
+        alert(`削除に失敗しました: ${error.message || 'Firebaseの設定を確認してください。'}`);
       }
     }
   };

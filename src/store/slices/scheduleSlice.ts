@@ -42,13 +42,15 @@ const initialState: ScheduleState = {
 // 非同期アクション
 export const fetchSchedules = createAsyncThunk(
   'schedule/fetchSchedules',
-  async (userId: string) => {
+  async (userId: string, { getState }) => {
+    console.log('Fetching schedules for user:', userId);
     const q = query(collection(db, 'schedules'), where('userId', '==', userId));
     const querySnapshot = await getDocs(q);
     const schedules: Schedule[] = [];
     querySnapshot.forEach((doc) => {
       schedules.push({ id: doc.id, ...doc.data() } as Schedule);
     });
+    console.log('Fetched schedules count:', schedules.length);
     return schedules;
   }
 );
@@ -56,14 +58,22 @@ export const fetchSchedules = createAsyncThunk(
 export const addSchedule = createAsyncThunk(
   'schedule/addSchedule',
   async (schedule: Omit<Schedule, 'id' | 'createdAt' | 'updatedAt'>) => {
-    const now = new Date().toISOString();
-    const scheduleData = {
-      ...schedule,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const docRef = await addDoc(collection(db, 'schedules'), scheduleData);
-    return { id: docRef.id, ...scheduleData };
+    try {
+      console.log('Adding schedule:', schedule);
+      const now = new Date().toISOString();
+      const scheduleData = {
+        ...schedule,
+        createdAt: now,
+        updatedAt: now,
+      };
+      console.log('Schedule data to save:', scheduleData);
+      const docRef = await addDoc(collection(db, 'schedules'), scheduleData);
+      console.log('Schedule added successfully with ID:', docRef.id);
+      return { id: docRef.id, ...scheduleData };
+    } catch (error) {
+      console.error('Error adding schedule:', error);
+      throw error;
+    }
   }
 );
 

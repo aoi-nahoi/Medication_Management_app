@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import {
   Grid,
   Paper,
@@ -25,6 +25,8 @@ import { fetchSchedules } from '../../store/slices/scheduleSlice';
 import { fetchRecords } from '../../store/slices/recordSlice';
 import { format, startOfWeek, endOfWeek, isToday } from 'date-fns';
 import { ja } from 'date-fns/locale';
+import FirebaseTest from '../debug/FirebaseTest';
+import PerformanceMonitor from '../debug/PerformanceMonitor';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -48,44 +50,70 @@ const Dashboard: React.FC = () => {
     }
   }, [dispatch, user]);
 
-  useEffect(() => {
-    if (records.length > 0) {
-      const today = format(new Date(), 'yyyy-MM-dd');
-      const todaySchedules = schedules.filter(schedule => 
-        schedule.isActive && 
-        schedule.days.includes('daily') || 
-        schedule.days.includes(format(new Date(), 'EEEE', { locale: ja }).toLowerCase())
-      );
+  // 今日の日付をメモ化
+  const today = useMemo(() => format(new Date(), 'yyyy-MM-dd'), []);
+  const todayDayOfWeek = useMemo(() => format(new Date(), 'EEEE', { locale: ja }).toLowerCase(), []);
 
-      const todayRecordsData = todaySchedules.map(schedule => {
-        const record = records.find(r => 
-          r.scheduleId === schedule.id && 
-          r.date === today
-        );
-        
-        return {
-          id: record?.id || `temp-${schedule.id}`,
-          scheduleId: schedule.id,
-          medicationName: schedule.medicationName,
-          dosage: schedule.dosage,
-          unit: schedule.unit,
-          time: schedule.time,
-          status: record?.status || 'missed',
-          recordId: record?.id,
-        };
-      });
-
-      setTodayRecords(todayRecordsData);
-
-      // 達成率の計算
-      const completedRecords = todayRecordsData.filter(record => record.status === 'taken').length;
-      const totalRecords = todayRecordsData.length;
-      const rate = totalRecords > 0 ? Math.round((completedRecords / totalRecords) * 100) : 0;
-      setCompletionRate(rate);
+  // 今日のスケジュールと記録をメモ化
+  const todayData = useMemo(() => {
+    console.log('Calculating today data:', { records: records.length, schedules: schedules.length, today, todayDayOfWeek });
+    
+    if (schedules.length === 0) {
+      console.log('No schedules available');
+      return { todayRecords: [], completionRate: 0 };
     }
-  }, [records, schedules]);
 
-  const handleMarkAsTaken = (record: any) => {
+    const todaySchedules = schedules.filter(schedule => {
+      const isActive = schedule.isActive;
+      const isDaily = schedule.days.includes('daily');
+      const isToday = schedule.days.includes(todayDayOfWeek);
+      const shouldShow = isActive && (isDaily || isToday);
+      
+      console.log(`Schedule ${schedule.medicationName}: active=${isActive}, daily=${isDaily}, today=${isToday}, shouldShow=${shouldShow}`);
+      
+      return shouldShow;
+    });
+
+    console.log('Today schedules found:', todaySchedules.length);
+
+    const todayRecordsData = todaySchedules.map(schedule => {
+      const record = records.find(r => 
+        r.scheduleId === schedule.id && 
+        r.date === today
+      );
+      
+      const recordData = {
+        id: record?.id || `temp-${schedule.id}`,
+        scheduleId: schedule.id,
+        medicationName: schedule.medicationName,
+        dosage: schedule.dosage,
+        unit: schedule.unit,
+        time: schedule.time,
+        status: record?.status || 'missed',
+        recordId: record?.id,
+      };
+      
+      console.log(`Record for ${schedule.medicationName}:`, recordData);
+      return recordData;
+    });
+
+    // 達成率の計算
+    const completedRecords = todayRecordsData.filter(record => record.status === 'taken').length;
+    const totalRecords = todayRecordsData.length;
+    const rate = totalRecords > 0 ? Math.round((completedRecords / totalRecords) * 100) : 0;
+
+    console.log(`Completion rate: ${completedRecords}/${totalRecords} = ${rate}%`);
+
+    return { todayRecords: todayRecordsData, completionRate: rate };
+  }, [records, schedules, today, todayDayOfWeek]);
+
+  // 状態を更新
+  useEffect(() => {
+    setTodayRecords(todayData.todayRecords);
+    setCompletionRate(todayData.completionRate);
+  }, [todayData]);
+
+  const handleMarkAsTaken = useCallback((record: any) => {
     if (record.recordId) {
       // 既存の記録を更新
       // ここでmarkAsTakenアクションを呼び出す
@@ -93,14 +121,14 @@ const Dashboard: React.FC = () => {
       // 新しい記録を作成
       // ここでaddRecordアクションを呼び出す
     }
-  };
+  }, []);
 
-  const handleMarkAsSkipped = (record: any) => {
+  const handleMarkAsSkipped = useCallback((record: any) => {
     if (record.recordId) {
       // 既存の記録を更新
       // ここでmarkAsSkippedアクションを呼び出す
     }
-  };
+  }, []);
 
   if (medicationsLoading || schedulesLoading || recordsLoading) {
     return (
@@ -275,6 +303,14 @@ const Dashboard: React.FC = () => {
           </Paper>
         </Grid>
       </Grid>
+
+      {/* 開発用: Firebase接続テスト */}
+      {process.env.NODE_ENV === 'development' && (
+        <>
+          <FirebaseTest />
+          <PerformanceMonitor />
+        </>
+      )}
     </Box>
   );
 };

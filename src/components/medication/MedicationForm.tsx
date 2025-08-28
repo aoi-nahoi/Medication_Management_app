@@ -39,6 +39,8 @@ const MedicationForm: React.FC = () => {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isEditing = Boolean(id);
 
@@ -88,22 +90,34 @@ const MedicationForm: React.FC = () => {
     
     if (!validateForm() || !user) return;
 
+    setIsSubmitting(true);
+    setSubmitError(null);
+
     try {
+      console.log('Submitting medication form:', formData);
+      
       if (isEditing && id) {
-        await dispatch(updateMedication({
+        const result = await dispatch(updateMedication({
           id,
           userId: user.uid,
           ...formData,
         } as Medication)).unwrap();
+        console.log('Medication updated:', result);
       } else {
-        await dispatch(addMedication({
+        const result = await dispatch(addMedication({
           userId: user.uid,
           ...formData,
         } as Omit<Medication, 'id' | 'createdAt' | 'updatedAt'>)).unwrap();
+        console.log('Medication added:', result);
       }
+      
+      console.log('Navigation to medications page');
       navigate('/medications');
-    } catch (error) {
+    } catch (error: any) {
       console.error('薬の保存に失敗しました:', error);
+      setSubmitError(error.message || '薬の保存に失敗しました。Firebaseの設定を確認してください。');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -132,13 +146,19 @@ const MedicationForm: React.FC = () => {
         >
           戻る
         </Button>
-        <Typography variant="h4" gutterBottom>
-          {isEditing ? '薬の情報を編集' : '新しい薬を登録'}
-        </Typography>
-      </Box>
+                  <Typography variant="h4" gutterBottom>
+            {isEditing ? '薬の情報を編集' : '新しい薬を登録'}
+          </Typography>
+        </Box>
 
-      <Paper sx={{ p: 3 }}>
-        <Box component="form" onSubmit={handleSubmit}>
+        {submitError && (
+          <Alert severity="error" sx={{ mb: 2 }}>
+            {submitError}
+          </Alert>
+        )}
+
+        <Paper sx={{ p: 3 }}>
+          <Box component="form" onSubmit={handleSubmit}>
           <Grid container spacing={3}>
             <Grid item xs={12}>
               <TextField
@@ -257,9 +277,9 @@ const MedicationForm: React.FC = () => {
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={loading}
+                  disabled={loading || isSubmitting}
                 >
-                  {loading ? <CircularProgress size={24} /> : (isEditing ? '更新' : '登録')}
+                  {isSubmitting ? <CircularProgress size={24} /> : (isEditing ? '更新' : '登録')}
                 </Button>
               </Box>
             </Grid>

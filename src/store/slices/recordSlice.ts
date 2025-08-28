@@ -42,7 +42,8 @@ const initialState: RecordState = {
 // 非同期アクション
 export const fetchRecords = createAsyncThunk(
   'record/fetchRecords',
-  async ({ userId, startDate, endDate }: { userId: string; startDate: string; endDate: string }) => {
+  async ({ userId, startDate, endDate }: { userId: string; startDate: string; endDate: string }, { getState }) => {
+    console.log('Fetching records for user:', userId, 'from', startDate, 'to', endDate);
     const q = query(
       collection(db, 'records'), 
       where('userId', '==', userId),
@@ -54,6 +55,7 @@ export const fetchRecords = createAsyncThunk(
     querySnapshot.forEach((doc) => {
       records.push({ id: doc.id, ...doc.data() } as Record);
     });
+    console.log('Fetched records count:', records.length);
     return records;
   }
 );
